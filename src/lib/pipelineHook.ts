@@ -12,6 +12,16 @@ import {
 /**
  * Extract assertions from the request editor document
  */
+/** Replace {{data.<column>}} with the row's value; other placeholders stay as written. */
+function resolveDataVariables(text: string, row: Record<string, string>): string {
+  return text.replace(/\{\{([^}]+)\}\}/g, (match, reference: string) => {
+    const name = reference.trim();
+    if (!name.startsWith('data.')) return match;
+    const column = name.slice('data.'.length);
+    return Object.prototype.hasOwnProperty.call(row, column) ? row[column] : match;
+  });
+}
+
 function extractAssertionsFromDoc(doc: any): Assertion[] {
   const assertions: Assertion[] = [];
 
@@ -198,17 +208,24 @@ export async function postProcessAssertionsHook(context: any): Promise<void> {
       return;
     }
 
-    // Substitute environment and runtime variables in assertion fields
-    // ({{variable}} patterns in field paths, expected values, and descriptions)
-    const replaceVars = (typeof window !== 'undefined' ? (window as any) : undefined)?.electron?.env?.replaceVariables;
-    if (replaceVars) {
-      for (const assertion of assertions) {
-        if (assertion.expectedValue && assertion.expectedValue.includes('{{')) {
-          assertion.expectedValue = await replaceVars(assertion.expectedValue);
-        }
-        if (assertion.field && assertion.field.includes('{{')) {
-          assertion.field = await replaceVars(assertion.field);
-        }
+    // Substitute variables in field paths and expected values: first
+    // {{data.<column>}} from the current data row (the app passes it in
+    // metadata), then environment/runtime variables. The CLI passes its own
+    // replaceVariables, since it has no window.electron.
+    const dataRow: Record<string, string> | undefined = metadata?.dataRow;
+    const replaceVars = context.replaceVariables
+      ?? (typeof window !== 'undefined' ? (window as any) : undefined)?.electron?.env?.replaceVariables;
+    const substitute = async (text: string) => {
+      let out = dataRow ? resolveDataVariables(text, dataRow) : text;
+      if (replaceVars && out.includes('{{')) out = await replaceVars(out);
+      return out;
+    };
+    for (const assertion of assertions) {
+      if (assertion.expectedValue && assertion.expectedValue.includes('{{')) {
+        assertion.expectedValue = await substitute(assertion.expectedValue);
+      }
+      if (assertion.field && assertion.field.includes('{{')) {
+        assertion.field = await substitute(assertion.field);
       }
     }
 
