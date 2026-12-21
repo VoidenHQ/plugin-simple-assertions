@@ -1,5 +1,16 @@
 [
   {
+    "version": "v1.2.1",
+    "date": "21/12/2026",
+    "title": "Fix: Variables in Assertions",
+    "changes": {
+      "Fixed": [
+        "Environment variables in assertions now resolve in the CLI.",
+        "{{data.<column>}} in assertions now resolves in data runs."
+      ]
+    }
+  },
+  {
     "version": "v1.2.0",
     "date": "29/10/2026",
     "title": "Generate All Assertions in One Click",
